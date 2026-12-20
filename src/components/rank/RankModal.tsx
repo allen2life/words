@@ -4,7 +4,7 @@ import { useI18n } from '../../i18n';
 import {
   LoongRankClient,
   getOrCreateLocalProfile,
-  updateLocalProfile,
+  updateLocalNickname,
   type RankItem
 } from '../../lib/loongclan';
 import type { PlayerStats } from '../../types/game';
@@ -158,7 +158,7 @@ export const RankModal: React.FC<RankModalProps> = ({
 
   const handleSaveNickname = () => {
     try {
-      const updated = updateLocalProfile(profile.kouling, nicknameInput);
+      const updated = updateLocalNickname(nicknameInput);
       setProfile(updated);
       setIsEditingNick(false);
       showToast(t('btn.save') + ' ' + t('btn.copied'), 'success');
