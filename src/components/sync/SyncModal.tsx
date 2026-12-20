@@ -6,6 +6,7 @@ import {
   LoongSyncClient,
   getOrCreateLocalProfile,
   updateLocalProfile,
+  updateLocalNickname,
   bumpLocalVersion,
   recordSyncSuccess,
   mergePlayerStats
@@ -90,6 +91,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
   };
 
   const handleCopyKouling = () => {
+    if (!profile.kouling) return;
     navigator.clipboard.writeText(profile.kouling);
     setCopiedKouling(true);
     showToast(t('sync.copied_toast'), 'success');
@@ -104,7 +106,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
 
   const handleSaveNickname = () => {
     try {
-      const updated = updateLocalProfile(profile.kouling, nicknameInput);
+      const updated = updateLocalNickname(nicknameInput);
       setProfile(updated);
       setSavedNickname(true);
       setTimeout(() => setSavedNickname(false), 2000);
@@ -382,24 +384,28 @@ export const SyncModal: React.FC<SyncModalProps> = ({
                   <Key size={14} className="text-[#B93A32]" />
                   <span>{t('sync.kouling_label')}</span>
                 </span>
-                <button
-                  onClick={() => setShowKouling(!showKouling)}
-                  className="text-xs text-[#7A7165] hover:text-[#1A1917] flex items-center gap-1"
-                >
-                  {showKouling ? <EyeOff size={13} /> : <Eye size={13} />}
-                  <span>{showKouling ? 'Hide' : 'Show'}</span>
-                </button>
+                {profile.kouling && (
+                  <button
+                    onClick={() => setShowKouling(!showKouling)}
+                    className="text-xs text-[#7A7165] hover:text-[#1A1917] flex items-center gap-1"
+                  >
+                    {showKouling ? <EyeOff size={13} /> : <Eye size={13} />}
+                    <span>{showKouling ? 'Hide' : 'Show'}</span>
+                  </button>
+                )}
               </div>
 
               <div className="flex items-center justify-between bg-white px-3 py-2 rounded border border-[#CFC3A5] font-mono text-sm tracking-wider text-[#1C1A17] font-semibold">
-                <span>{showKouling ? profile.kouling : LoongIdentity.mask(profile.kouling)}</span>
-                <button
-                  onClick={handleCopyKouling}
-                  className="p-1 text-[#6E675D] hover:text-[#B93A32] transition"
-                  title={t('btn.copy')}
-                >
-                  {copiedKouling ? <Check size={16} className="text-green-600" /> : <Copy size={16} />}
-                </button>
+                <span>{showKouling && profile.kouling ? profile.kouling : profile.koulingMasked}</span>
+                {profile.kouling && (
+                  <button
+                    onClick={handleCopyKouling}
+                    className="p-1 text-[#6E675D] hover:text-[#B93A32] transition"
+                    title={t('btn.copy')}
+                  >
+                    {copiedKouling ? <Check size={16} className="text-green-600" /> : <Copy size={16} />}
+                  </button>
+                )}
               </div>
               <p className="text-[11px] text-[#8C8377] mt-1.5 leading-tight">
                 {t('sync.kouling_tip')}

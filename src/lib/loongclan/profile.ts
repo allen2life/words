@@ -2,7 +2,10 @@ import { LoongIdentity } from './LoongIdentity';
 import type { PlayerStats } from '../../types/game';
 
 export interface LocalUserProfile {
+  /** 仅当本次会话新生成或刚输入口令时在内存中临时存在，绝不持久化到 localStorage */
   kouling: string;
+  /** 脱敏展示串（如 lg***.***.***），可安全持久化用于 UI 提示 */
+  koulingMasked: string;
   userHash: string;
   syncToken: string;
   nickname: string;
@@ -11,7 +14,10 @@ export interface LocalUserProfile {
 }
 
 const STORAGE_KEYS = {
-  KOULING: 'loong_kouling',
+  LEGACY_KOULING: 'loong_kouling',
+  USER_HASH: 'loong_user_hash',
+  SYNC_TOKEN: 'loong_sync_token',
+  KOULING_MASKED: 'loong_kouling_masked',
   NICKNAME: 'loong_nickname',
   VERSION: 'loong_local_version',
   LAST_SYNC: 'loong_last_sync_at'
@@ -19,29 +25,49 @@ const STORAGE_KEYS = {
 
 const DEFAULT_NICKNAME = '文脉探求者';
 
+/** 仅驻留内存的当前会话明文口令（刷新页面即清空，遵循 V2 零明文落盘铁律） */
+let sessionKouling = '';
+
 /**
- * 获取或自动创建本地龙族身份凭证 (SPEC_IDENTITY v1.1.0)
+ * 获取或自动创建本地龙族身份凭证（SPEC_IDENTITY v2：零明文落盘）
  */
 export function getOrCreateLocalProfile(): LocalUserProfile {
-  let kouling = localStorage.getItem(STORAGE_KEYS.KOULING);
+  const legacyKouling = localStorage.getItem(STORAGE_KEYS.LEGACY_KOULING);
+  if (legacyKouling) {
+    if (LoongIdentity.isValid(legacyKouling)) {
+      localStorage.setItem(STORAGE_KEYS.USER_HASH, LoongIdentity.deriveUserHash(legacyKouling));
+      localStorage.setItem(STORAGE_KEYS.SYNC_TOKEN, LoongIdentity.deriveSyncToken(legacyKouling));
+      localStorage.setItem(STORAGE_KEYS.KOULING_MASKED, LoongIdentity.mask(legacyKouling));
+      sessionKouling = legacyKouling;
+    }
+    localStorage.removeItem(STORAGE_KEYS.LEGACY_KOULING);
+  }
+
+  let userHash = localStorage.getItem(STORAGE_KEYS.USER_HASH) || '';
+  let syncToken = localStorage.getItem(STORAGE_KEYS.SYNC_TOKEN) || '';
+  let koulingMasked = localStorage.getItem(STORAGE_KEYS.KOULING_MASKED) || '';
   const nickname = localStorage.getItem(STORAGE_KEYS.NICKNAME) || DEFAULT_NICKNAME;
   const versionRaw = localStorage.getItem(STORAGE_KEYS.VERSION);
   const localVersion = versionRaw ? parseInt(versionRaw, 10) || 1 : 1;
   const lastSyncAt = localStorage.getItem(STORAGE_KEYS.LAST_SYNC);
 
-  // 若无口令或格式不合法，自动生成一个随机口令
-  if (!kouling || !LoongIdentity.isValid(kouling)) {
-    kouling = LoongIdentity.generateRandom('lg');
-    localStorage.setItem(STORAGE_KEYS.KOULING, kouling);
+  const validHex = (s: string) => /^[0-9a-f]{64}$/i.test(s);
+  if (!validHex(userHash) || !validHex(syncToken)) {
+    const generated = LoongIdentity.generateRandom('lg');
+    sessionKouling = generated;
+    userHash = LoongIdentity.deriveUserHash(generated);
+    syncToken = LoongIdentity.deriveSyncToken(generated);
+    koulingMasked = LoongIdentity.mask(generated);
+    localStorage.setItem(STORAGE_KEYS.USER_HASH, userHash);
+    localStorage.setItem(STORAGE_KEYS.SYNC_TOKEN, syncToken);
+    localStorage.setItem(STORAGE_KEYS.KOULING_MASKED, koulingMasked);
     localStorage.setItem(STORAGE_KEYS.NICKNAME, nickname);
     localStorage.setItem(STORAGE_KEYS.VERSION, '1');
   }
 
-  const userHash = LoongIdentity.deriveUserHash(kouling);
-  const syncToken = LoongIdentity.deriveSyncToken(kouling);
-
   return {
-    kouling,
+    kouling: sessionKouling,
+    koulingMasked: koulingMasked || '***.***.***',
     userHash,
     syncToken,
     nickname,
@@ -51,7 +77,20 @@ export function getOrCreateLocalProfile(): LocalUserProfile {
 }
 
 /**
- * 更新用户凭证（修改昵称或切换为已有口令）
+ * 仅更新本地昵称（不依赖明文口令）
+ */
+export function updateLocalNickname(nickname: string): LocalUserProfile {
+  const current = getOrCreateLocalProfile();
+  const cleanNickname = (nickname?.trim() || DEFAULT_NICKNAME).slice(0, 30);
+  localStorage.setItem(STORAGE_KEYS.NICKNAME, cleanNickname);
+  return {
+    ...current,
+    nickname: cleanNickname
+  };
+}
+
+/**
+ * 更新用户凭证（切换为已有口令或生成新口令；明文口令绝不写入 localStorage）
  */
 export function updateLocalProfile(kouling: string, nickname?: string): LocalUserProfile {
   if (!LoongIdentity.isValid(kouling)) {
@@ -62,8 +101,13 @@ export function updateLocalProfile(kouling: string, nickname?: string): LocalUse
   const cleanNickname = (nickname?.trim() || DEFAULT_NICKNAME).slice(0, 30);
   const userHash = LoongIdentity.deriveUserHash(cleanKouling);
   const syncToken = LoongIdentity.deriveSyncToken(cleanKouling);
+  const koulingMasked = LoongIdentity.mask(cleanKouling);
 
-  localStorage.setItem(STORAGE_KEYS.KOULING, cleanKouling);
+  sessionKouling = cleanKouling;
+  localStorage.removeItem(STORAGE_KEYS.LEGACY_KOULING);
+  localStorage.setItem(STORAGE_KEYS.USER_HASH, userHash);
+  localStorage.setItem(STORAGE_KEYS.SYNC_TOKEN, syncToken);
+  localStorage.setItem(STORAGE_KEYS.KOULING_MASKED, koulingMasked);
   localStorage.setItem(STORAGE_KEYS.NICKNAME, cleanNickname);
 
   const versionRaw = localStorage.getItem(STORAGE_KEYS.VERSION);
@@ -71,7 +115,8 @@ export function updateLocalProfile(kouling: string, nickname?: string): LocalUse
   const lastSyncAt = localStorage.getItem(STORAGE_KEYS.LAST_SYNC);
 
   return {
-    kouling: cleanKouling,
+    kouling: sessionKouling,
+    koulingMasked,
     userHash,
     syncToken,
     nickname: cleanNickname,
