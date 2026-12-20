@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Download, Copy, Check, Sparkles } from 'lucide-react';
 import { generateShareCard, type ShareCardData } from '../../utils/shareCard';
 
@@ -12,6 +12,16 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, cardDat
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const dockInlineRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || !cardData) return;
+    const el = dockInlineRef.current;
+    const dock = (window as unknown as { LoongDock?: { renderInline?: (el: HTMLElement, opts?: Record<string, unknown>) => void } }).LoongDock;
+    if (el && dock?.renderInline) {
+      dock.renderInline(el, { excludeAppId: 'words', limit: 2, lang: 'zh' });
+    }
+  }, [isOpen, cardData]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -114,6 +124,8 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, cardDat
             保存水墨印谱
           </button>
         </div>
+
+        <div ref={dockInlineRef} className="mt-3" />
       </div>
     </div>
   );
